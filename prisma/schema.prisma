@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SELLER
+  MANAGER
+}
+
+enum QuoteStatus {
+  draft
+  pending_approval
+  approved
+  rejected
+  contracted
+}
+
+enum ApprovalAction {
+  APPROVE
+  REJECT
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  role      UserRole @default(SELLER)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  quotes            Quote[]
+  approvalRecords   ApprovalRecord[]
+  contracts         Contract[]
+
+  @@map("users")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  name        String
+  description String?
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  costPrice   Decimal  @db.Decimal(12, 2)
+  category    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  priceRules PriceRule[]
+  quoteLines QuoteLine[]
+
+  @@map("products")
+}
+
+model PriceRule {
+  id               String   @id @default(cuid())
+  productId        String
+  minQuantity      Int      @default(1)
+  discountPercent  Decimal  @db.Decimal(5, 2)
+  requiresApproval Boolean  @default(false)
+  approvalThreshold Decimal  @db.Decimal(5, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("price_rules")
+}
+
+model Quote {
+  id              String      @id @default(cuid())
+  quoteNumber     String      @unique
+  status          QuoteStatus @default(draft)
+  totalAmount     Decimal     @db.Decimal(12, 2)
+  discountPercent Decimal     @db.Decimal(5, 2) @default(0)
+  discountAmount  Decimal     @db.Decimal(12, 2) @default(0)
+  finalAmount     Decimal     @db.Decimal(12, 2)
+  grossMargin     Decimal     @db.Decimal(5, 2) @default(0)
+  customerName    String
+  customerEmail   String?
+  customerPhone   String?
+  notes           String?
+  sellerId        String
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  submittedAt     DateTime?
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+
+  seller         User             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  lines          QuoteLine[]
+  approvals      ApprovalRecord[]
+  contract       Contract?
+
+  @@map("quotes")
+}
+
+model QuoteLine {
+  id              String  @id @default(cuid())
+  quoteId         String
+  productId       String
+  quantity        Int
+  unitPrice       Decimal @db.Decimal(12, 2)
+  discountPercent Decimal @db.Decimal(5, 2) @default(0)
+  lineTotal       Decimal @db.Decimal(12, 2)
+  costPrice       Decimal @db.Decimal(12, 2)
+  sortOrder       Int     @default(0)
+
+  quote   Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("quote_lines")
+}
+
+model ApprovalRecord {
+  id        String         @id @default(cuid())
+  quoteId   String
+  managerId String
+  action    ApprovalAction
+  comments  String?
+  createdAt DateTime       @default(now())
+
+  quote   Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  manager User  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@map("approval_records")
+}
+
+model Contract {
+  id              String   @id @default(cuid())
+  contractNumber  String   @unique
+  quoteId         String   @unique
+  status          String   @default("draft")
+  customerName    String
+  totalAmount     Decimal  @db.Decimal(12, 2)
+  discountPercent Decimal  @db.Decimal(5, 2)
+  finalAmount     Decimal  @db.Decimal(12, 2)
+  previewText     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdById     String
+
+  quote    Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@map("contracts")
+}
